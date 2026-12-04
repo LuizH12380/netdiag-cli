@@ -1,0 +1,7 @@
+PING example.com (192.0.2.10): 56 data bytes
+64 bytes from 192.0.2.10: seq=0 ttl=56 time=12.345 ms
+64 bytes from 192.0.2.10: seq=1 ttl=56 time=14.010 ms
+
+--- example.com ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+round-trip min/avg/max = 12.345/13.177/14.010 ms
