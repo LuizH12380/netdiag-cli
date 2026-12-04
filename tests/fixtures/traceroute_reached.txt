@@ -1,0 +1,6 @@
+traceroute to example.com (192.0.2.10), 30 hops max, 60 byte packets
+ 1  192.0.2.1  1.512 ms
+ 2  192.0.2.2  4.318 ms
+ 3  *
+ 4  198.51.100.1  21.774 ms
+ 5  192.0.2.10  22.105 ms

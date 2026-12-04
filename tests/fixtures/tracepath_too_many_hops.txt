@@ -1,0 +1,12 @@
+ 1?: [LOCALHOST]                      pmtu 1500
+ 1:  192.0.2.1                                            1.639ms 
+ 1:  192.0.2.1                                            1.474ms 
+ 2:  192.0.2.2                                              4.442ms 
+ 3:  198.51.100.1                                           21.682ms asymm  4 
+ 4:  no reply
+ 5:  no reply
+ 6:  198.51.100.2                                        22.697ms asymm  9 
+ 7:  no reply
+ 8:  no reply
+     Too many hops: pmtu 1500
+     Resume: pmtu 1500
