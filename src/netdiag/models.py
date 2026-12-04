@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any
 
 
@@ -92,7 +92,6 @@ class Report:
     target: str
     dns: DnsResult
     ping: PingResult
-    extras: dict[str, Any] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -105,5 +104,4 @@ class Report:
             "dns": self.dns.to_dict(),
             "ping": self.ping.to_dict(),
         }
-        data.update(self.extras)
         return data
