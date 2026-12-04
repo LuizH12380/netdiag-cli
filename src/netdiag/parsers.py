@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from netdiag.models import PingStats
+from netdiag.models import Hop, PingStats
 
 _SUMMARY_RE = re.compile(
     r"(?P<tx>\d+) packets transmitted, (?P<rx>\d+)(?: packets)? received,"
@@ -28,8 +28,7 @@ def parse_ping_output(output: str) -> PingStats:
     """
     summary = _SUMMARY_RE.search(output)
     if summary is None:
-        first_line = output.strip().splitlines()[0] if output.strip() else "saída vazia"
-        raise PingParseError(f"estatísticas do ping não encontradas: {first_line}")
+        raise PingParseError(f"estatísticas do ping não encontradas: {_first_line(output)}")
 
     rtt = _RTT_RE.search(output)
     return PingStats(
@@ -40,3 +39,70 @@ def parse_ping_output(output: str) -> PingStats:
         rtt_avg_ms=float(rtt["avg"]) if rtt else None,
         rtt_max_ms=float(rtt["max"]) if rtt else None,
     )
+
+
+class RouteParseError(ValueError):
+    """A saída do tracepath/traceroute não contém nenhum salto."""
+
+
+_TRACEPATH_HOP_RE = re.compile(
+    r"^\s*(?P<ttl>\d+):\s+(?:(?P<noreply>no reply)|(?P<addr>\S+)\s+(?P<rtt>[\d.]+)ms)"
+)
+_TRACEROUTE_HEADER_RE = re.compile(r"^traceroute to \S+ \((?P<dest>[^)]+)\)")
+_TRACEROUTE_HOP_RE = re.compile(
+    r"^\s*(?P<ttl>\d+)\s+(?:(?P<star>\*)|(?P<addr>\S+)\s+(?P<rtt>[\d.]+) ms)"
+)
+
+
+def parse_tracepath_output(output: str) -> tuple[list[Hop], bool]:
+    """Converte a saída de ``tracepath -n`` em (saltos, destino_alcançado).
+
+    Linhas ``N?:`` (``[LOCALHOST]``/pmtu) são ignoradas e só a primeira linha de cada TTL
+    é mantida (o tracepath costuma repetir o TTL 1).
+    """
+    hops: dict[int, Hop] = {}
+    reached = False
+    for line in output.splitlines():
+        match = _TRACEPATH_HOP_RE.match(line)
+        if match is None:
+            continue
+        ttl = int(match["ttl"])
+        if line.rstrip().endswith("reached"):
+            reached = True
+        if ttl in hops:
+            continue
+        if match["noreply"]:
+            hops[ttl] = Hop(ttl)
+        else:
+            hops[ttl] = Hop(ttl, match["addr"], float(match["rtt"]))
+    if not hops:
+        raise RouteParseError(_first_line(output))
+    return [hops[ttl] for ttl in sorted(hops)], reached
+
+
+def parse_traceroute_output(output: str) -> tuple[list[Hop], bool]:
+    """Converte a saída de ``traceroute -n -q 1`` em (saltos, destino_alcançado)."""
+    destination: str | None = None
+    hops: list[Hop] = []
+    for line in output.splitlines():
+        header = _TRACEROUTE_HEADER_RE.match(line)
+        if header is not None:
+            destination = header["dest"]
+            continue
+        match = _TRACEROUTE_HOP_RE.match(line)
+        if match is None:
+            continue
+        ttl = int(match["ttl"])
+        if match["star"]:
+            hops.append(Hop(ttl))
+        else:
+            hops.append(Hop(ttl, match["addr"], float(match["rtt"])))
+    if not hops:
+        raise RouteParseError(_first_line(output))
+    reached = destination is not None and hops[-1].address == destination
+    return hops, reached
+
+
+def _first_line(output: str) -> str:
+    stripped = output.strip()
+    return stripped.splitlines()[0] if stripped else "saída vazia"

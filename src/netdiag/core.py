@@ -24,22 +24,31 @@ from netdiag.adapters import (
     tcp_connect_time,
 )
 from netdiag.metrics import aggregate
-from netdiag.models import DnsResult, PingResult, PingStats, Report
-from netdiag.parsers import PingParseError, parse_ping_output
+from netdiag.models import DnsResult, Hop, PingResult, PingStats, Report, RouteResult
+from netdiag.parsers import (
+    PingParseError,
+    RouteParseError,
+    parse_ping_output,
+    parse_tracepath_output,
+    parse_traceroute_output,
+)
 from netdiag.report import build_report, render_json, render_text
 
 __all__ = [
     "METHODS",
     "DnsResult",
+    "Hop",
     "PingResult",
     "PingStats",
     "Report",
+    "RouteResult",
     "build_report",
     "diagnose",
     "ping",
     "render_json",
     "render_text",
     "resolve_dns",
+    "trace_route",
 ]
 
 METHODS = ("auto", "icmp", "tcp")
@@ -88,6 +97,35 @@ def ping(
     return _tcp_ping(host, count=count, timeout=timeout, port=port, connector=connector)
 
 
+def trace_route(
+    host: str,
+    *,
+    max_hops: int = 30,
+    timeout: float = 2.0,
+    runner: Runner = run_command,
+    which: Which = shutil.which,
+) -> RouteResult:
+    """Traça a rota até ``host`` com ``tracepath`` (preferido) ou ``traceroute``."""
+    if which("tracepath") is not None:
+        tool, parser = "tracepath", parse_tracepath_output
+        args = ["tracepath", "-n", "-m", str(max_hops), host]
+    elif which("traceroute") is not None:
+        tool, parser = "traceroute", parse_traceroute_output
+        args = ["traceroute", "-n", "-q", "1", "-w", f"{timeout:g}", "-m", str(max_hops), host]
+    else:
+        return RouteResult(
+            None, error="nenhuma ferramenta de rota encontrada (tracepath/traceroute)"
+        )
+
+    result = runner(args, max_hops * (timeout + 1.0) + 5.0)
+    try:
+        hops, reached = parser(result.stdout)
+    except RouteParseError:
+        message = (result.stderr or result.stdout).strip() or f"{tool} saiu com {result.returncode}"
+        return RouteResult(tool, error=message)
+    return RouteResult(tool, tuple(hops), reached)
+
+
 def diagnose(
     target: str,
     *,
@@ -95,13 +133,16 @@ def diagnose(
     timeout: float = 2.0,
     method: str = "auto",
     port: int = 443,
+    route: bool = False,
+    max_hops: int = 30,
     resolver: Resolver = system_resolve,
     runner: Runner = run_command,
     which: Which = shutil.which,
     connector: Connector = tcp_connect_time,
 ) -> Report:
-    """Executa DNS + latência e devolve o :class:`Report` completo."""
+    """Executa DNS + latência (+ rota, se ``route=True``) e devolve o :class:`Report`."""
     dns = resolve_dns(target, resolver=resolver)
+    route_result: RouteResult | None = None
     if not dns.ok:
         result = PingResult(None, skipped=True, error="DNS falhou; teste de latência ignorado")
     else:
@@ -115,7 +156,11 @@ def diagnose(
             which=which,
             connector=connector,
         )
-    return build_report(target, dns, result)
+        if route:
+            route_result = trace_route(
+                dns.addresses[0], max_hops=max_hops, timeout=timeout, runner=runner, which=which
+            )
+    return build_report(target, dns, result, route_result)
 
 
 def _icmp_ping(host: str, *, count: int, timeout: float, runner: Runner, which: Which):
