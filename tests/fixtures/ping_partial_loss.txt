@@ -1,0 +1,7 @@
+PING example.com (192.0.2.10) 56(84) bytes of data.
+64 bytes from 192.0.2.10: icmp_seq=1 ttl=54 time=31.4 ms
+64 bytes from 192.0.2.10: icmp_seq=3 ttl=54 time=35.0 ms
+
+--- example.com ping statistics ---
+3 packets transmitted, 2 received, 33.3333% packet loss, time 2004ms
+rtt min/avg/max/mdev = 31.402/33.201/35.000/1.799 ms
