@@ -1,0 +1,37 @@
+schema: spec-driven
+
+context: |
+  Language: Portuguese
+  All artifacts must be written in Portuguese.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Projeto: netdiag-cli, CLI em Python (>=3.12) que diagnostica rede (DNS, latência/perda, rota).
+  Stack: uv, pyproject com entry point `netdiag`, argparse, pytest, ruff.
+  Arquitetura: núcleo puro (parsers de saída de ping/traceroute, agregação de métricas,
+  formatação de relatório) testável sem rede + adaptadores finos para o sistema, injetados
+  por parâmetro. A API pública `netdiag.core` deve permanecer estável (será reaproveitada
+  por um servidor MCP).
+  Convenções: TDD (teste antes do código); testes nunca acessam a rede (usar fixtures em
+  tests/fixtures); comandos externos rodam com LANG=C; commits em Conventional Commits em português.
+  Dados de exemplo apenas: example.com, 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24.
+
+# Per-artifact rules (optional)
+# Add custom rules for specific artifacts.
+# Example:
+#   rules:
+#     proposal:
+#       - Keep proposals under 500 words
+#       - Always state what is out of scope
+#     tasks:
+#       - Break tasks into chunks of max 2 hours
+
+# Per-operation guidance (optional)
+# Add advisory guidance for how apply and archive work should be conducted.
+# This is separate from artifact rules above.
+# Example:
+#   operations:
+#     apply:
+#       guidance:
+#         - Keep test summaries concise
+#     archive:
+#       guidance:
+#         - Summarize the archive outcome before finishing
