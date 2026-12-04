@@ -1,0 +1,42 @@
+[project]
+name = "netdiag-cli"
+version = "0.1.0"
+description = "CLI e biblioteca Python para diagnóstico de rede: DNS, latência/perda e rota."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Luiz Henrique de Jesus" }]
+requires-python = ">=3.12"
+dependencies = []
+keywords = ["network", "diagnostics", "ping", "dns", "traceroute", "cli"]
+classifiers = [
+    "Environment :: Console",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Topic :: System :: Networking :: Monitoring",
+]
+
+[project.scripts]
+netdiag = "netdiag.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[build-system]
+requires = ["uv_build>=0.8,<0.13"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "netdiag"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["network: testes que acessam a rede real (fora do CI; rode com -m network)"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
