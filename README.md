@@ -57,6 +57,21 @@ uv run netdiag check example.com --format json      # relatório JSON
 uv run netdiag check example.com --count 10         # 10 sondas
 uv run netdiag check example.com --method tcp --port 80   # força TCP connect na porta 80
 uv run netdiag check 192.0.2.1 --timeout 1; echo $?  # alvo inalcançável -> código 1
+uv run netdiag check example.com --route --max-hops 15   # inclui a rota
+```
+
+Com `--route`, o relatório ganha a seção de rota (via `tracepath`, ou `traceroute` se o
+primeiro não existir). A rota é **informativa**: não altera o status geral nem o código de
+saída, porque muitos destinos filtram o rastreio e continuam alcançáveis.
+
+```text
+Rota (tracepath):
+   1  192.0.2.1                               1.639 ms
+   2  192.0.2.2                               4.442 ms
+   3  198.51.100.1                            21.682 ms
+   4  sem resposta
+   5  192.0.2.10                              22.697 ms
+  destino alcançado
 ```
 
 Exemplo de JSON (resumido):
@@ -70,7 +85,8 @@ Exemplo de JSON (resumido):
     "ok": true, "skipped": false, "method": "icmp", "port": null, "error": null,
     "transmitted": 2, "received": 2, "loss_percent": 0.0,
     "rtt_min_ms": 22.35, "rtt_avg_ms": 22.384, "rtt_max_ms": 22.418
-  }
+  },
+  "route": null
 }
 ```
 
@@ -81,6 +97,8 @@ Exemplo de JSON (resumido):
 | `--timeout S` | `2` | timeout por sonda, em segundos |
 | `--method {auto,icmp,tcp}` | `auto` | `auto` usa `ping` e cai para TCP se o `ping` não existir ou falhar por permissão |
 | `--port P` | `443` | porta usada pelo método TCP |
+| `--route` | desligado | inclui a rota até o alvo |
+| `--max-hops N` | `30` | limite de saltos da rota |
 
 **Códigos de saída:** `0` alvo OK · `1` DNS falhou ou perda de 100% · `2` erro de uso.
 
@@ -98,7 +116,9 @@ lat = core.ping("192.0.2.10", count=4)  # PingResult (icmp ou tcp)
 report = core.build_report("example.com", dns, lat)
 print(report.ok, report.to_dict())
 
-report = core.diagnose("example.com", method="auto")  # tudo de uma vez
+route = core.trace_route("192.0.2.10", max_hops=15)  # RouteResult
+
+report = core.diagnose("example.com", route=True)  # tudo de uma vez
 print(core.render_text(report))
 ```
 
@@ -133,11 +153,11 @@ Núcleo puro + adaptadores finos (detalhes no [ADR 0001](docs/adr/0001-escolha-d
 ```text
 netdiag-cli/
 ├── src/netdiag/
-│   ├── core.py        # API pública: resolve_dns, ping, build_report, diagnose
+│   ├── core.py        # API pública: resolve_dns, ping, trace_route, build_report, diagnose
 │   ├── parsers.py     # puro: saída do ping/tracepath -> dados
 │   ├── metrics.py     # puro: agregação de RTTs (min/avg/max/perda)
 │   ├── report.py      # puro: montagem e formatação (texto/JSON)
-│   ├── models.py      # dataclasses imutáveis (DnsResult, PingResult, Report...)
+│   ├── models.py      # dataclasses imutáveis (DnsResult, PingResult, RouteResult, Report)
 │   ├── adapters.py    # único lugar com I/O: subprocess (LANG=C), socket, which
 │   └── cli.py         # argparse: `netdiag check`
 ├── tests/
@@ -157,9 +177,10 @@ netdiag-cli/
 ## Roadmap
 
 - [x] DNS + latência/perda com relatório texto/JSON e código de saída
-- [ ] Rota com `tracepath`/`traceroute`
+- [x] Rota opcional com `tracepath`/`traceroute`
 - [ ] Vários alvos por execução e verificação de porta específica
-- [ ] Parsers para o `ping` do macOS/BSD
+- [ ] Parsers para `ping`/`traceroute` do macOS/BSD
+- [ ] Resolução reversa e ASN dos saltos da rota
 - [ ] Servidor MCP reaproveitando `netdiag.core` (repositório separado)
 
 ## Licença
