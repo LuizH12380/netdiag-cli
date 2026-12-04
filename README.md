@@ -93,12 +93,12 @@ vez de chamar a CLI:
 ```python
 from netdiag import core
 
-dns = core.resolve_dns("example.com")              # DnsResult
-lat = core.ping("192.0.2.10", count=4)             # PingResult (icmp ou tcp)
+dns = core.resolve_dns("example.com")  # DnsResult
+lat = core.ping("192.0.2.10", count=4)  # PingResult (icmp ou tcp)
 report = core.build_report("example.com", dns, lat)
 print(report.ok, report.to_dict())
 
-report = core.diagnose("example.com", method="auto")   # tudo de uma vez
+report = core.diagnose("example.com", method="auto")  # tudo de uma vez
 print(core.render_text(report))
 ```
 
@@ -109,7 +109,7 @@ Todas as dependências do sistema são **injetáveis** (`resolver`, `runner`, `w
 report = core.diagnose(
     "example.com",
     resolver=lambda host: ["192.0.2.10"],
-    which=lambda name: None,                 # finge que não há ping
+    which=lambda name: None,  # finge que não há ping
     connector=lambda host, port, timeout: 12.5,  # RTT fixo em ms
 )
 ```
