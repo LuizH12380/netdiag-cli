@@ -2,7 +2,7 @@
 
 ## Purpose
 
-TBD - created by archiving change add-basic-diagnostics. Update Purpose after archive.
+Permite diagnosticar a conectividade de um alvo em um único comando — resolução DNS, latência e perda de pacotes (ICMP com fallback TCP) e, opcionalmente, a rota — produzindo um relatório em texto ou JSON, um código de saída que reflete o resultado e uma API Python reutilizável (`netdiag.core`).
 
 ## Requirements
 
