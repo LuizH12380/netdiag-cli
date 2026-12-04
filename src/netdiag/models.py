@@ -86,15 +86,47 @@ _STATS_KEYS = (
 
 
 @dataclass(frozen=True)
+class Hop:
+    """Um salto da rota. ``address``/``rtt_ms`` são ``None`` quando o salto não respondeu."""
+
+    ttl: int
+    address: str | None = None
+    rtt_ms: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"ttl": self.ttl, "address": self.address, "rtt_ms": self.rtt_ms}
+
+
+@dataclass(frozen=True)
+class RouteResult:
+    """Rota até o alvo. ``tool`` é ``"tracepath"``, ``"traceroute"`` ou ``None``."""
+
+    tool: str | None
+    hops: tuple[Hop, ...] = ()
+    reached: bool = False
+    error: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "tool": self.tool,
+            "reached": self.reached,
+            "error": self.error,
+            "hops": [hop.to_dict() for hop in self.hops],
+        }
+
+
+@dataclass(frozen=True)
 class Report:
     """Relatório completo de diagnóstico de um alvo."""
 
     target: str
     dns: DnsResult
     ping: PingResult
+    route: RouteResult | None = None
 
     @property
     def ok(self) -> bool:
+        # a rota é informativa e não participa do status geral (ver spec)
         return self.dns.ok and self.ping.ok
 
     def to_dict(self) -> dict[str, Any]:
@@ -103,5 +135,6 @@ class Report:
             "ok": self.ok,
             "dns": self.dns.to_dict(),
             "ping": self.ping.to_dict(),
+            "route": self.route.to_dict() if self.route else None,
         }
         return data

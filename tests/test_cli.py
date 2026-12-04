@@ -85,7 +85,14 @@ def test_check_forwards_options_to_diagnose():
 
     target, kwargs = fake.calls[0]
     assert target == "example.com"
-    assert kwargs == {"count": 2, "timeout": 1.5, "method": "tcp", "port": 80}
+    assert kwargs == {
+        "count": 2,
+        "timeout": 1.5,
+        "method": "tcp",
+        "port": 80,
+        "route": False,
+        "max_hops": 30,
+    }
 
 
 def test_defaults_forwarded_to_diagnose():
@@ -93,7 +100,14 @@ def test_defaults_forwarded_to_diagnose():
 
     main(["check", "example.com"], diagnose=fake)
 
-    assert fake.calls[0][1] == {"count": 4, "timeout": 2.0, "method": "auto", "port": 443}
+    assert fake.calls[0][1] == {
+        "count": 4,
+        "timeout": 2.0,
+        "method": "auto",
+        "port": 443,
+        "route": False,
+        "max_hops": 30,
+    }
 
 
 @pytest.mark.parametrize(

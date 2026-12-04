@@ -39,12 +39,14 @@ def _port(value: str) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="netdiag",
-        description="Diagnóstico de rede: DNS, latência e perda de pacotes.",
+        description="Diagnóstico de rede: DNS, latência/perda de pacotes e rota.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMANDO")
 
-    check = sub.add_parser("check", help="diagnostica um alvo (DNS + latência/perda)")
+    check = sub.add_parser(
+        "check", help="diagnostica um alvo (DNS + latência/perda, rota opcional)"
+    )
     check.add_argument("target", help="nome ou IP do alvo (ex.: example.com)")
     check.add_argument("--format", choices=("text", "json"), default="text", help="saída")
     check.add_argument("--count", type=_positive_int, default=4, help="sondas (padrão: 4)")
@@ -59,6 +61,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     check.add_argument(
         "--port", type=_port, default=443, help="porta do fallback TCP (padrão: 443)"
+    )
+    check.add_argument(
+        "--route", action="store_true", help="inclui a rota (tracepath/traceroute) no relatório"
+    )
+    check.add_argument(
+        "--max-hops", type=_positive_int, default=30, help="limite de saltos da rota (padrão: 30)"
     )
     return parser
 
@@ -79,6 +87,8 @@ def main(
         timeout=args.timeout,
         method=args.method,
         port=args.port,
+        route=args.route,
+        max_hops=args.max_hops,
     )
     render = render_json if args.format == "json" else render_text
     out.write(render(report))
