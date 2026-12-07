@@ -54,6 +54,10 @@ def render_text(report: Report) -> str:
                 )
             else:
                 lines.append("  rtt: sem respostas")
+            if s.jitter_ms is not None:
+                lines.append(f"  jitter: {_ms(s.jitter_ms)}")
+            else:
+                lines.append("  jitter: indisponível (menos de 2 respostas)")
         if ping.error:
             lines.append(f"  erro: {ping.error}")
 

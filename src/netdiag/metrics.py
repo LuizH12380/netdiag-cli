@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from itertools import pairwise
 
 from netdiag.models import PingStats
 
@@ -22,4 +23,18 @@ def aggregate(samples: Sequence[float | None]) -> PingStats:
         rtt_min_ms=min(rtts),
         rtt_avg_ms=sum(rtts) / received,
         rtt_max_ms=max(rtts),
+        jitter_ms=jitter(rtts),
     )
+
+
+def jitter(rtts: Sequence[float]) -> float | None:
+    """Jitter em ms: média das diferenças absolutas entre RTTs consecutivos.
+
+    Versão simplificada do RFC 3550 (sem o filtro exponencial de 1/16), detalhada no
+    ADR 0002. ``rtts`` deve conter só respostas recebidas, na ordem de chegada; com menos
+    de duas amostras não há variação para medir e o resultado é ``None``.
+    """
+    if len(rtts) < 2:
+        return None
+    diffs = [abs(current - previous) for previous, current in pairwise(rtts)]
+    return sum(diffs) / len(diffs)
