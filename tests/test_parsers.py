@@ -65,3 +65,27 @@ def test_parse_ping_without_statistics_raises(fixture_text, name):
 def test_parse_ping_empty_output_raises():
     with pytest.raises(PingParseError):
         parse_ping_output("")
+
+
+def test_parse_ping_jitter_from_individual_replies(fixture_text):
+    stats = parse_ping_output(fixture_text("ping_ok.txt"))
+
+    # RTTs 22.1, 25.3, 23.9, 22.2 -> média de 3.2, 1.4 e 1.7
+    assert stats.jitter_ms == pytest.approx(2.1)
+
+
+def test_parse_ping_jitter_skips_lost_packet(fixture_text):
+    stats = parse_ping_output(fixture_text("ping_partial_loss.txt"))
+
+    assert stats.jitter_ms == pytest.approx(3.6)
+
+
+def test_parse_ping_jitter_busybox_format(fixture_text):
+    stats = parse_ping_output(fixture_text("ping_busybox.txt"))
+
+    assert stats.jitter_ms == pytest.approx(1.665)
+
+
+@pytest.mark.parametrize("name", ["ping_total_loss.txt", "ping_unreachable.txt"])
+def test_parse_ping_jitter_unavailable_without_replies(fixture_text, name):
+    assert parse_ping_output(fixture_text(name)).jitter_ms is None

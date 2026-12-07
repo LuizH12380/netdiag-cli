@@ -225,3 +225,20 @@ def test_diagnose_skips_ping_when_dns_fails():
 def test_public_api_exports():
     for name in ("resolve_dns", "ping", "build_report", "diagnose"):
         assert callable(getattr(core, name))
+
+
+def test_tcp_ping_reports_jitter_from_samples():
+    connector = FakeConnector([10.0, 14.0, 12.0])
+
+    result = core.ping("192.0.2.10", count=3, method="tcp", connector=connector)
+
+    assert result.stats.jitter_ms == pytest.approx(3.0)
+
+
+def test_icmp_ping_reports_jitter_from_reply_lines(fixture_text):
+    runner = FakeRunner(stdout=fixture_text("ping_ok.txt"))
+
+    result = core.ping("192.0.2.10", runner=runner, which=lambda name: "/usr/bin/ping")
+
+    assert result.method == "icmp"
+    assert result.stats.jitter_ms == pytest.approx(2.1)
