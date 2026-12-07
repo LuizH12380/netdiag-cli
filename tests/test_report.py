@@ -118,3 +118,36 @@ def test_json_report_for_skipped_ping_keeps_all_keys():
     assert data["ok"] is False
     assert data["ping"]["skipped"] is True
     assert data["ping"]["rtt_avg_ms"] is None
+
+
+def _report_with(stats):
+    return build_report(
+        "example.com", DnsResult("example.com", ("192.0.2.10",)), PingResult("icmp", stats)
+    )
+
+
+def test_text_report_shows_jitter():
+    stats = PingStats(4, 4, 0.0, 22.143, 23.379, 25.287, jitter_ms=2.1)
+
+    assert "jitter: 2.100 ms" in render_text(_report_with(stats))
+
+
+def test_text_report_marks_jitter_unavailable_with_single_reply():
+    stats = PingStats(4, 1, 75.0, 22.0, 22.0, 22.0)
+
+    assert "jitter: indisponível (menos de 2 respostas)" in render_text(_report_with(stats))
+
+
+def test_json_report_contains_jitter_key():
+    with_jitter = json.loads(render_json(_report_with(PingStats(2, 2, 0.0, 1, 2, 3, 0.5))))
+    without = json.loads(render_json(_report_with(PingStats(3, 0, 100.0))))
+
+    assert with_jitter["ping"]["jitter_ms"] == 0.5
+    assert without["ping"]["jitter_ms"] is None
+
+
+def test_json_report_has_null_jitter_when_ping_skipped():
+    report = build_report(
+        "x.invalid", DnsResult("x.invalid", error="falhou"), PingResult(None, skipped=True)
+    )
+    assert json.loads(render_json(report))["ping"]["jitter_ms"] is None
