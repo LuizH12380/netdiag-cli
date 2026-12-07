@@ -31,8 +31,8 @@ def jitter(rtts: Sequence[float]) -> float | None:
     """Jitter em ms: média das diferenças absolutas entre RTTs consecutivos.
 
     Versão simplificada do RFC 3550 (sem o filtro exponencial de 1/16), detalhada no
-    ADR 0002. ``rtts`` deve conter só respostas recebidas, na ordem de chegada; com menos
-    de duas amostras não há variação para medir e o resultado é ``None``.
+    ADR 0002; arredondado a 3 casas. ``rtts`` deve conter só respostas recebidas, na ordem
+    de chegada; com menos de duas amostras não há variação e o resultado é ``None``.
     """
     if len(rtts) < 2:
         return None
