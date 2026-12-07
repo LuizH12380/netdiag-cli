@@ -1,0 +1,31 @@
+name: Relatar bug
+description: Algo não funciona como esperado
+labels: ["bug"]
+body:
+  - type: textarea
+    id: descricao
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema e o que você esperava.
+    validations:
+      required: true
+  - type: textarea
+    id: comando
+    attributes:
+      label: Comando e saída
+      description: Comando executado e saída completa (troque IPs reais por 192.0.2.x se quiser).
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versao
+    attributes:
+      label: Versão
+      description: Saída de `netdiag --version`
+    validations:
+      required: true
+  - type: input
+    id: ambiente
+    attributes:
+      label: Sistema e versão do ping
+      description: Ex.: Ubuntu 24.04, iputils 20240117
