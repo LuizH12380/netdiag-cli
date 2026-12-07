@@ -62,3 +62,8 @@ def test_aggregate_computes_jitter_ignoring_lost_probes():
 
 def test_aggregate_without_replies_has_no_jitter():
     assert aggregate([None, None]).jitter_ms is None
+
+
+def test_jitter_is_rounded_to_microseconds():
+    # 0.065 - 0.051 em ponto flutuante dá 0.013999999999999999
+    assert jitter([0.051, 0.065]) == 0.014
