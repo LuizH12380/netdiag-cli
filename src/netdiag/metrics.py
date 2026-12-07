@@ -37,4 +37,5 @@ def jitter(rtts: Sequence[float]) -> float | None:
     if len(rtts) < 2:
         return None
     diffs = [abs(current - previous) for previous, current in pairwise(rtts)]
-    return sum(diffs) / len(diffs)
+    # 3 casas, a mesma precisão do ping; evita ruído de ponto flutuante no JSON
+    return round(sum(diffs) / len(diffs), 3)
