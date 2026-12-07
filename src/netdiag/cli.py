@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+import time
 from collections.abc import Callable, Sequence
+from datetime import datetime
 from typing import TextIO
 
 from netdiag import __version__, core
@@ -68,7 +71,23 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument(
         "--max-hops", type=_positive_int, default=30, help="limite de saltos da rota (padrão: 30)"
     )
+    check.add_argument(
+        "--watch",
+        type=_positive_float,
+        metavar="S",
+        help="repete o diagnóstico a cada S segundos (Ctrl+C para parar)",
+    )
+    check.add_argument(
+        "--rounds",
+        type=_positive_int,
+        metavar="N",
+        help="com --watch, para depois de N rodadas (padrão: sem limite)",
+    )
     return parser
+
+
+def _local_now() -> datetime:
+    return datetime.now().astimezone()
 
 
 def main(
@@ -76,23 +95,69 @@ def main(
     *,
     diagnose: Callable[..., Report] = core.diagnose,
     stdout: TextIO | None = None,
+    sleep: Callable[[float], None] = time.sleep,
+    now: Callable[[], datetime] = _local_now,
 ) -> int:
-    """Ponto de entrada. Devolve o código de saída (0 = alvo OK, 1 = falha, 2 = uso)."""
-    args = build_parser().parse_args(argv)
+    """Ponto de entrada. Devolve o código de saída (0 = alvo OK, 1 = falha, 2 = uso).
+
+    ``sleep`` e ``now`` são injetáveis para testar o modo ``--watch`` sem esperar.
+    """
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.rounds is not None and args.watch is None:
+        parser.error("--rounds exige --watch")
     out = stdout or sys.stdout
 
-    report = diagnose(
-        args.target,
-        count=args.count,
-        timeout=args.timeout,
-        method=args.method,
-        port=args.port,
-        route=args.route,
-        max_hops=args.max_hops,
-    )
-    render = render_json if args.format == "json" else render_text
-    out.write(render(report))
-    return EXIT_OK if report.ok else EXIT_TARGET_FAILED
+    def run_once() -> Report:
+        return diagnose(
+            args.target,
+            count=args.count,
+            timeout=args.timeout,
+            method=args.method,
+            port=args.port,
+            route=args.route,
+            max_hops=args.max_hops,
+        )
+
+    if args.watch is None:
+        report = run_once()
+        render = render_json if args.format == "json" else render_text
+        out.write(render(report))
+        return EXIT_OK if report.ok else EXIT_TARGET_FAILED
+
+    return _watch(args, run_once, out, sleep, now)
+
+
+def _watch(
+    args: argparse.Namespace,
+    run_once: Callable[[], Report],
+    out: TextIO,
+    sleep: Callable[[float], None],
+    now: Callable[[], datetime],
+) -> int:
+    """Repete o diagnóstico; o código de saída é 1 se qualquer rodada concluída falhou."""
+    all_ok = True
+    current = 0
+    try:
+        while args.rounds is None or current < args.rounds:
+            current += 1
+            timestamp = now().isoformat(timespec="seconds")
+            report = run_once()
+            all_ok = all_ok and report.ok
+            if args.format == "json":
+                line = {"round": current, "timestamp": timestamp, **report.to_dict()}
+                out.write(json.dumps(line, ensure_ascii=False) + "\n")
+            else:
+                total = f"/{args.rounds}" if args.rounds is not None else ""
+                prefix = "\n" if current > 1 else ""
+                out.write(f"{prefix}=== rodada {current}{total} · {timestamp} ===\n")
+                out.write(render_text(report))
+            out.flush()
+            if args.rounds is None or current < args.rounds:
+                sleep(args.watch)
+    except KeyboardInterrupt:
+        pass
+    return EXIT_OK if all_ok else EXIT_TARGET_FAILED
 
 
 if __name__ == "__main__":  # pragma: no cover
