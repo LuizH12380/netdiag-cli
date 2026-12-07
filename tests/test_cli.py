@@ -1,6 +1,8 @@
 """Testes da CLI com um diagnose falso (sem rede)."""
 
+import io
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -122,6 +124,133 @@ def test_defaults_forwarded_to_diagnose():
     ],
 )
 def test_usage_errors_exit_two(argv):
+    with pytest.raises(SystemExit) as exc:
+        main(argv, diagnose=FakeDiagnose(make_report()))
+    assert exc.value.code == 2
+
+
+# --- modo watch -------------------------------------------------------------------------
+
+T0 = datetime(2026, 12, 7, 14, 0, 0, tzinfo=UTC)
+
+
+class FakeClock:
+    """Relógio e sleep falsos: o sleep avança o relógio em vez de esperar."""
+
+    def __init__(self, interrupt_after_sleeps=None):
+        self.current = T0
+        self.sleeps = []
+        self.interrupt_after_sleeps = interrupt_after_sleeps
+
+    def now(self):
+        return self.current
+
+    def sleep(self, seconds):
+        if self.interrupt_after_sleeps is not None and (
+            len(self.sleeps) >= self.interrupt_after_sleeps
+        ):
+            raise KeyboardInterrupt
+        self.sleeps.append(seconds)
+        self.current += timedelta(seconds=seconds)
+
+
+class SequenceDiagnose(FakeDiagnose):
+    """Devolve um relatório diferente a cada chamada (o último se repete)."""
+
+    def __init__(self, reports):
+        super().__init__(reports[0])
+        self.reports = list(reports)
+
+    def __call__(self, target, **kwargs):
+        self.calls.append((target, kwargs))
+        return self.reports[min(len(self.calls), len(self.reports)) - 1]
+
+
+def run_watch(argv, diagnose, clock):
+    out = io.StringIO()
+    code = main(argv, diagnose=diagnose, stdout=out, sleep=clock.sleep, now=clock.now)
+    return code, out.getvalue()
+
+
+def test_watch_runs_limited_rounds_and_does_not_sleep_after_last():
+    fake, clock = FakeDiagnose(make_report()), FakeClock()
+
+    code, _ = run_watch(["check", "example.com", "--watch", "5", "--rounds", "3"], fake, clock)
+
+    assert code == 0
+    assert len(fake.calls) == 3
+    assert clock.sleeps == [5.0, 5.0]
+
+
+def test_watch_text_has_header_per_round_with_number_and_time():
+    clock = FakeClock()
+
+    _, text = run_watch(
+        ["check", "example.com", "--watch", "5", "--rounds", "2"],
+        FakeDiagnose(make_report()),
+        clock,
+    )
+
+    assert "=== rodada 1/2 · 2026-12-07T14:00:00+00:00 ===" in text
+    assert "=== rodada 2/2 · 2026-12-07T14:00:05+00:00 ===" in text
+    assert text.count("netdiag check: example.com") == 2
+
+
+def test_watch_json_lines_with_round_and_timestamp():
+    _, output = run_watch(
+        ["check", "example.com", "--watch", "5", "--rounds", "2", "--format", "json"],
+        FakeDiagnose(make_report()),
+        FakeClock(),
+    )
+
+    lines = output.splitlines()
+    assert len(lines) == 2
+    docs = [json.loads(line) for line in lines]
+    assert [d["round"] for d in docs] == [1, 2]
+    assert docs[1]["timestamp"] == "2026-12-07T14:00:05+00:00"
+    for doc in docs:
+        assert {"target", "ok", "dns", "ping"} <= doc.keys()
+
+
+def test_watch_exits_one_if_any_round_failed():
+    fake = SequenceDiagnose([make_report(), make_report(received=0), make_report()])
+
+    code, _ = run_watch(
+        ["check", "example.com", "--watch", "1", "--rounds", "3"], fake, FakeClock()
+    )
+
+    assert code == 1
+
+
+def test_watch_stops_cleanly_on_ctrl_c():
+    fake, clock = FakeDiagnose(make_report()), FakeClock(interrupt_after_sleeps=2)
+
+    code, text = run_watch(["check", "example.com", "--watch", "1"], fake, clock)
+
+    assert code == 0
+    assert len(fake.calls) == 3
+    assert "=== rodada 3 · " in text
+
+
+def test_without_watch_runs_once_without_header():
+    fake, clock = FakeDiagnose(make_report()), FakeClock()
+
+    _, text = run_watch(["check", "example.com"], fake, clock)
+
+    assert len(fake.calls) == 1
+    assert clock.sleeps == []
+    assert "rodada" not in text
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["check", "example.com", "--watch", "0"],
+        ["check", "example.com", "--watch", "5", "--rounds", "0"],
+        ["check", "example.com", "--rounds", "2"],
+    ],
+)
+def test_watch_usage_errors_exit_two(argv):
     with pytest.raises(SystemExit) as exc:
         main(argv, diagnose=FakeDiagnose(make_report()))
     assert exc.value.code == 2
