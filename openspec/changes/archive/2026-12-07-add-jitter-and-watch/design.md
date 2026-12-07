@@ -3,7 +3,7 @@
 ## Context
 
 Ver proposal.md e ADR 0001 (núcleo puro + adaptadores injetáveis). A decisão sobre a fórmula
-do jitter está registrada no [ADR 0002](../../../docs/adr/0002-calculo-de-jitter.md).
+do jitter está registrada no [ADR 0002](../../../../docs/adr/0002-calculo-de-jitter.md).
 
 ## Goals / Non-Goals
 
