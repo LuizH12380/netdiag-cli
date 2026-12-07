@@ -37,9 +37,9 @@ do jitter está registrada no [ADR 0002](../../../docs/adr/0002-calculo-de-jitte
   quem constrói `PingStats` posicionalmente).
 - **Watch:** laço na CLI (`--watch S`, `--rounds N`), com `sleep` e `now` injetáveis em
   `main`. Não dorme depois da última rodada. Ctrl+C encerra o laço sem traceback.
-  - Texto: cabeçalho `=== rodada i[/N] · AAAA-MM-DD HH:MM:SS ===` antes de cada relatório.
+  - Texto: cabeçalho `=== rodada i[/N] · <timestamp ISO 8601> ===` antes de cada relatório.
   - JSON: JSON Lines (um objeto compacto por linha) com as chaves do relatório mais
-    `round` e `timestamp` (ISO 8601, UTC), para ser consumível por `jq`/pipelines.
+    `round` e `timestamp` (ISO 8601 com o fuso local), para ser consumível por `jq`/pipelines.
   - Código de saída: 0 se todas as rodadas executadas foram OK; 1 se alguma falhou.
 - **`--rounds` em vez de `--count`:** `--count` já define o número de sondas por rodada;
   reutilizá-lo para o limite do watch mudaria um contrato existente.
