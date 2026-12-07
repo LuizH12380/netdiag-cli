@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 
+from netdiag.metrics import jitter
 from netdiag.models import Hop, PingStats
 
 _SUMMARY_RE = re.compile(
@@ -15,13 +16,19 @@ _RTT_RE = re.compile(
     r"(?P<min>[\d.]+)/(?P<avg>[\d.]+)/(?P<max>[\d.]+)"
 )
 
+# linha de resposta individual: iputils (icmp_seq=) e BusyBox (seq=)
+_REPLY_RE = re.compile(r"^\d+ bytes from .*?seq=\d+ .*?\btime=(?P<time>[\d.]+) ms", re.MULTILINE)
+
 
 class PingParseError(ValueError):
     """A saída do ping não contém as estatísticas esperadas."""
 
 
 def parse_ping_output(output: str) -> PingStats:
-    """Extrai transmitidos/recebidos/perda e RTT min/avg/max da saída do ``ping``.
+    """Extrai transmitidos/recebidos/perda, RTT min/avg/max e jitter da saída do ``ping``.
+
+    O jitter é calculado a partir das linhas de resposta individuais (``time=X ms``);
+    min/avg/max vêm da linha de resumo, que tem mais precisão.
 
     Levanta :class:`PingParseError` se a linha de resumo não existir (ex.: erro de
     permissão), permitindo ao chamador decidir por um fallback.
@@ -38,6 +45,7 @@ def parse_ping_output(output: str) -> PingStats:
         rtt_min_ms=float(rtt["min"]) if rtt else None,
         rtt_avg_ms=float(rtt["avg"]) if rtt else None,
         rtt_max_ms=float(rtt["max"]) if rtt else None,
+        jitter_ms=jitter([float(m["time"]) for m in _REPLY_RE.finditer(output)]),
     )
 
 

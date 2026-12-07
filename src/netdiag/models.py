@@ -16,6 +16,7 @@ class PingStats:
     rtt_min_ms: float | None = None
     rtt_avg_ms: float | None = None
     rtt_max_ms: float | None = None
+    jitter_ms: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -25,6 +26,7 @@ class PingStats:
             "rtt_min_ms": self.rtt_min_ms,
             "rtt_avg_ms": self.rtt_avg_ms,
             "rtt_max_ms": self.rtt_max_ms,
+            "jitter_ms": self.jitter_ms,
         }
 
 
@@ -82,6 +84,7 @@ _STATS_KEYS = (
     "rtt_min_ms",
     "rtt_avg_ms",
     "rtt_max_ms",
+    "jitter_ms",
 )
 
 
