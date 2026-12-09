@@ -23,8 +23,18 @@ from netdiag.adapters import (
     system_resolve,
     tcp_connect_time,
 )
-from netdiag.metrics import aggregate
-from netdiag.models import DnsResult, Hop, PingResult, PingStats, Report, RouteResult
+from netdiag.metrics import aggregate, summarize_rounds
+from netdiag.models import (
+    Alert,
+    DnsResult,
+    Hop,
+    PingResult,
+    PingStats,
+    Report,
+    RouteResult,
+    Thresholds,
+    WatchSummary,
+)
 from netdiag.parsers import (
     PingParseError,
     RouteParseError,
@@ -33,21 +43,27 @@ from netdiag.parsers import (
     parse_traceroute_output,
 )
 from netdiag.report import build_report, render_json, render_text
+from netdiag.thresholds import evaluate_thresholds
 
 __all__ = [
     "METHODS",
+    "Alert",
     "DnsResult",
     "Hop",
     "PingResult",
     "PingStats",
     "Report",
     "RouteResult",
+    "Thresholds",
+    "WatchSummary",
     "build_report",
     "diagnose",
+    "evaluate_thresholds",
     "ping",
     "render_json",
     "render_text",
     "resolve_dns",
+    "summarize_rounds",
     "trace_route",
 ]
 
