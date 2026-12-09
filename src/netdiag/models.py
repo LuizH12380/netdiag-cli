@@ -169,3 +169,35 @@ class Alert:
 
     def to_dict(self) -> dict[str, Any]:
         return {"metric": self.metric, "value": self.value, "limit": self.limit}
+
+
+@dataclass(frozen=True)
+class WatchSummary:
+    """Resumo agregado de todas as rodadas do modo watch (ver ADR 0003)."""
+
+    rounds: int
+    failed_rounds: int
+    alert_rounds: int
+    transmitted: int
+    received: int
+    loss_percent: float | None = None
+    rtt_min_ms: float | None = None
+    rtt_avg_ms: float | None = None
+    rtt_max_ms: float | None = None
+    jitter_avg_ms: float | None = None
+    jitter_max_ms: float | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rounds": self.rounds,
+            "failed_rounds": self.failed_rounds,
+            "alert_rounds": self.alert_rounds,
+            "transmitted": self.transmitted,
+            "received": self.received,
+            "loss_percent": self.loss_percent,
+            "rtt_min_ms": self.rtt_min_ms,
+            "rtt_avg_ms": self.rtt_avg_ms,
+            "rtt_max_ms": self.rtt_max_ms,
+            "jitter_avg_ms": self.jitter_avg_ms,
+            "jitter_max_ms": self.jitter_max_ms,
+        }

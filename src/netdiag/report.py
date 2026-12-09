@@ -6,7 +6,7 @@ import json
 from collections.abc import Sequence
 from typing import Any
 
-from netdiag.models import Alert, DnsResult, PingResult, Report, RouteResult
+from netdiag.models import Alert, DnsResult, PingResult, Report, RouteResult, WatchSummary
 
 
 def build_report(
@@ -121,3 +121,43 @@ def _route_lines(route: RouteResult) -> list[str]:
     else:
         lines.append("  destino não alcançado (saltos finais podem filtrar o rastreio)")
     return lines
+
+
+def render_summary_text(summary: WatchSummary) -> str:
+    """Bloco de resumo impresso ao final do modo watch."""
+    plural = "rodada" if summary.rounds == 1 else "rodadas"
+    lines = [
+        f"=== resumo · {summary.rounds} {plural} ===",
+        f"rodadas: {summary.rounds} ({summary.failed_rounds} com falha, "
+        f"{summary.alert_rounds} com alerta)",
+    ]
+    if summary.transmitted and summary.loss_percent is not None:
+        lines.append(
+            f"pacotes: {summary.transmitted} enviados, {summary.received} recebidos, "
+            f"perda {summary.loss_percent:.1f}%"
+        )
+    else:
+        lines.append("pacotes: nenhuma sonda enviada")
+    if (
+        summary.rtt_min_ms is not None
+        and summary.rtt_avg_ms is not None
+        and summary.rtt_max_ms is not None
+    ):
+        lines.append(
+            f"rtt: min {_ms(summary.rtt_min_ms)} / avg {_ms(summary.rtt_avg_ms)} / "
+            f"max {_ms(summary.rtt_max_ms)}"
+        )
+    else:
+        lines.append("rtt: sem respostas")
+    if summary.jitter_avg_ms is not None and summary.jitter_max_ms is not None:
+        lines.append(
+            f"jitter: médio {_ms(summary.jitter_avg_ms)} / máx {_ms(summary.jitter_max_ms)}"
+        )
+    else:
+        lines.append("jitter: indisponível")
+    return "\n".join(lines) + "\n"
+
+
+def render_summary_json(summary: WatchSummary) -> str:
+    """Linha JSON Lines final do watch, com a única chave ``summary``."""
+    return json.dumps({"summary": summary.to_dict()}, ensure_ascii=False) + "\n"

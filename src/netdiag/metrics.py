@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from itertools import pairwise
 
-from netdiag.models import PingStats
+from netdiag.models import Alert, PingStats, Report, WatchSummary
 
 
 def aggregate(samples: Sequence[float | None]) -> PingStats:
@@ -39,3 +39,41 @@ def jitter(rtts: Sequence[float]) -> float | None:
     diffs = [abs(current - previous) for previous, current in pairwise(rtts)]
     # 3 casas, a mesma precisão do ping; evita ruído de ponto flutuante no JSON
     return round(sum(diffs) / len(diffs), 3)
+
+
+def summarize_rounds(
+    reports: Sequence[Report], alerts: Sequence[Sequence[Alert] | None] = ()
+) -> WatchSummary:
+    """Agrega os relatórios das rodadas do watch (decisões no ADR 0003).
+
+    - perda: sobre os pacotes somados de todas as rodadas com estatísticas;
+    - RTT: min dos mínimos, max dos máximos, média ponderada pelo nº de respostas;
+    - jitter: média e máximo dos jitters disponíveis por rodada.
+
+    ``alerts`` traz os alertas de cada rodada (``None`` sem limiares) e só é usado para
+    contar as rodadas com alerta.
+    """
+    stats = [r.ping.stats for r in reports if r.ping.stats is not None]
+    transmitted = sum(s.transmitted for s in stats)
+    received = sum(s.received for s in stats)
+    answered = [s for s in stats if s.received > 0 and s.rtt_avg_ms is not None]
+    mins = [s.rtt_min_ms for s in answered if s.rtt_min_ms is not None]
+    maxes = [s.rtt_max_ms for s in answered if s.rtt_max_ms is not None]
+    jitters = [s.jitter_ms for s in stats if s.jitter_ms is not None]
+    weighted = sum(s.rtt_avg_ms * s.received for s in answered if s.rtt_avg_ms is not None)
+    weight = sum(s.received for s in answered)
+    return WatchSummary(
+        rounds=len(reports),
+        failed_rounds=sum(not r.ok for r in reports),
+        alert_rounds=sum(bool(a) for a in alerts),
+        transmitted=transmitted,
+        received=received,
+        loss_percent=(
+            round((transmitted - received) * 100.0 / transmitted, 4) if transmitted else None
+        ),
+        rtt_min_ms=min(mins) if mins else None,
+        rtt_avg_ms=round(weighted / weight, 3) if weight else None,
+        rtt_max_ms=max(maxes) if maxes else None,
+        jitter_avg_ms=round(sum(jitters) / len(jitters), 3) if jitters else None,
+        jitter_max_ms=max(jitters) if jitters else None,
+    )
