@@ -1,6 +1,6 @@
 import json
 
-from netdiag.models import DnsResult, PingResult, PingStats
+from netdiag.models import Alert, DnsResult, PingResult, PingStats
 from netdiag.report import build_report, render_json, render_text
 
 HEALTHY_STATS = PingStats(4, 4, 0.0, 22.143, 23.379, 25.287)
@@ -151,3 +151,41 @@ def test_json_report_has_null_jitter_when_ping_skipped():
         "x.invalid", DnsResult("x.invalid", error="falhou"), PingResult(None, skipped=True)
     )
     assert json.loads(render_json(report))["ping"]["jitter_ms"] is None
+
+
+# --- alertas de limiar ------------------------------------------------------------------
+
+DEGRADED = PingStats(4, 3, 25.0, 30.0, 40.0, 55.0, 12.0)
+ALERTS = (Alert("loss", 25.0, 10.0), Alert("jitter", 12.0, 5.0), Alert("latency", 40.0, 35.0))
+
+
+def test_text_report_without_thresholds_has_no_alert_section():
+    assert "Alertas" not in render_text(_report_with(DEGRADED))
+
+
+def test_text_report_lists_alerts_and_marks_status():
+    text = render_text(_report_with(DEGRADED), alerts=ALERTS)
+
+    assert "Status geral: ALERTA" in text
+    assert "Alertas: 3" in text
+    assert "  perda 25.0% > limite 10.0%" in text
+    assert "  jitter 12.000 ms > limite 5.000 ms" in text
+    assert "  latência média 40.000 ms > limite 35.000 ms" in text
+
+
+def test_text_report_with_thresholds_but_no_alerts():
+    text = render_text(_report_with(DEGRADED), alerts=())
+
+    assert "Status geral: OK" in text
+    assert "Alertas: nenhum" in text
+
+
+def test_json_report_alerts_key_only_with_thresholds():
+    without = json.loads(render_json(_report_with(DEGRADED)))
+    empty = json.loads(render_json(_report_with(DEGRADED), alerts=()))
+    with_alerts = json.loads(render_json(_report_with(DEGRADED), alerts=ALERTS[:1]))
+
+    assert "alerts" not in without
+    assert empty["alerts"] == []
+    assert with_alerts["alerts"] == [{"metric": "loss", "value": 25.0, "limit": 10.0}]
+    assert with_alerts["ok"] is True
