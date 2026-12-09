@@ -254,3 +254,123 @@ def test_watch_usage_errors_exit_two(argv):
     with pytest.raises(SystemExit) as exc:
         main(argv, diagnose=FakeDiagnose(make_report()))
     assert exc.value.code == 2
+
+
+# --- limiares de alerta -----------------------------------------------------------------
+
+
+def degraded_report():
+    """Alvo alcançável: 25% de perda, avg 40 ms, jitter 12 ms."""
+    return Report(
+        "example.com",
+        DnsResult("example.com", ("192.0.2.10",)),
+        PingResult("icmp", PingStats(4, 3, 25.0, 30.0, 40.0, 55.0, 12.0)),
+    )
+
+
+@pytest.mark.parametrize(
+    "option",
+    [["--max-loss", "10"], ["--max-jitter", "5"], ["--max-latency", "35"]],
+)
+def test_threshold_exceeded_exits_three(option, capsys):
+    code = main(["check", "example.com", *option], diagnose=FakeDiagnose(degraded_report()))
+
+    text = capsys.readouterr().out
+    assert code == 3
+    assert "Status geral: ALERTA" in text
+
+
+def test_thresholds_respected_exit_zero_and_show_no_alerts(capsys):
+    argv = ["check", "example.com", "--max-loss", "30", "--max-jitter", "20"]
+    argv += ["--max-latency", "100"]
+
+    code = main(argv, diagnose=FakeDiagnose(degraded_report()))
+
+    assert code == 0
+    assert "Alertas: nenhum" in capsys.readouterr().out
+
+
+def test_failure_takes_precedence_over_alert():
+    code = main(
+        ["check", "example.com", "--max-loss", "10"],
+        diagnose=FakeDiagnose(make_report(received=0)),
+    )
+
+    assert code == 1
+
+
+def test_threshold_alerts_in_json(capsys):
+    main(
+        ["check", "example.com", "--max-jitter", "5", "--format", "json"],
+        diagnose=FakeDiagnose(degraded_report()),
+    )
+
+    data = json.loads(capsys.readouterr().out)
+    assert data["alerts"] == [{"metric": "jitter", "value": 12.0, "limit": 5.0}]
+
+
+def test_json_without_thresholds_has_no_alerts_key(capsys):
+    main(["check", "example.com", "--format", "json"], diagnose=FakeDiagnose(degraded_report()))
+
+    assert "alerts" not in json.loads(capsys.readouterr().out)
+
+
+def test_thresholds_are_not_forwarded_to_diagnose():
+    fake = FakeDiagnose(degraded_report())
+
+    main(["check", "example.com", "--max-loss", "10"], diagnose=fake)
+
+    assert "max_loss" not in fake.calls[0][1]
+
+
+@pytest.mark.parametrize(
+    "option",
+    [
+        ["--max-loss", "150"],
+        ["--max-loss", "-1"],
+        ["--max-jitter", "-0.5"],
+        ["--max-latency", "abc"],
+    ],
+)
+def test_invalid_thresholds_exit_two(option):
+    with pytest.raises(SystemExit) as exc:
+        main(["check", "example.com", *option], diagnose=FakeDiagnose(make_report()))
+    assert exc.value.code == 2
+
+
+def test_watch_exits_three_when_a_round_alerts_and_none_fails():
+    fake = SequenceDiagnose([make_report(), degraded_report(), make_report()])
+
+    code, text = run_watch(
+        ["check", "example.com", "--watch", "1", "--rounds", "3", "--max-loss", "10"],
+        fake,
+        FakeClock(),
+    )
+
+    assert code == 3
+    assert "Status geral: ALERTA" in text
+
+
+def test_watch_failure_beats_alert():
+    fake = SequenceDiagnose([degraded_report(), make_report(received=0)])
+
+    code, _ = run_watch(
+        ["check", "example.com", "--watch", "1", "--rounds", "2", "--max-loss", "10"],
+        fake,
+        FakeClock(),
+    )
+
+    assert code == 1
+
+
+def test_watch_json_lines_include_alerts_with_thresholds():
+    _, output = run_watch(
+        ["check", "example.com", "--watch", "1", "--rounds", "1", "--format", "json"]
+        + ["--max-latency", "35"],
+        FakeDiagnose(degraded_report()),
+        FakeClock(),
+    )
+
+    first = json.loads(output.splitlines()[0])
+    assert first["round"] == 1
+    assert first["alerts"] == [{"metric": "latency", "value": 40.0, "limit": 35.0}]
