@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
+from typing import Any
 
-from netdiag.models import DnsResult, PingResult, Report, RouteResult
+from netdiag.models import Alert, DnsResult, PingResult, Report, RouteResult
 
 
 def build_report(
@@ -22,9 +24,14 @@ def _ms(value: float) -> str:
     return f"{value:.3f} ms"
 
 
-def render_text(report: Report) -> str:
-    """Formata o relatório para leitura humana."""
-    lines = [f"netdiag check: {report.target}", f"Status geral: {_status(report.ok)}", ""]
+def render_text(report: Report, alerts: Sequence[Alert] | None = None) -> str:
+    """Formata o relatório para leitura humana.
+
+    ``alerts`` é ``None`` quando nenhum limiar foi configurado (sem seção de alertas);
+    uma sequência, mesmo vazia, acrescenta a seção ``Alertas:``.
+    """
+    status = "ALERTA" if report.ok and alerts else _status(report.ok)
+    lines = [f"netdiag check: {report.target}", f"Status geral: {status}", ""]
 
     dns = report.dns
     lines.append(f"DNS: {_status(dns.ok)}")
@@ -61,15 +68,42 @@ def render_text(report: Report) -> str:
         if ping.error:
             lines.append(f"  erro: {ping.error}")
 
+    if alerts is not None:
+        lines.extend(_alert_lines(alerts))
+
     if report.route is not None:
         lines.extend(_route_lines(report.route))
 
     return "\n".join(lines) + "\n"
 
 
-def render_json(report: Report) -> str:
+def report_dict(report: Report, alerts: Sequence[Alert] | None = None) -> dict[str, Any]:
+    """Dicionário do relatório; com ``alerts`` (mesmo vazio) ganha a chave ``alerts``."""
+    data = report.to_dict()
+    if alerts is not None:
+        data["alerts"] = [alert.to_dict() for alert in alerts]
+    return data
+
+
+def render_json(report: Report, alerts: Sequence[Alert] | None = None) -> str:
     """Serializa o relatório como um único documento JSON."""
-    return json.dumps(report.to_dict(), ensure_ascii=False, indent=2) + "\n"
+    return json.dumps(report_dict(report, alerts), ensure_ascii=False, indent=2) + "\n"
+
+
+def _alert_lines(alerts: Sequence[Alert]) -> list[str]:
+    if not alerts:
+        return ["Alertas: nenhum"]
+    lines = [f"Alertas: {len(alerts)}"]
+    for alert in alerts:
+        lines.append(f"  {_describe_alert(alert)}")
+    return lines
+
+
+def _describe_alert(alert: Alert) -> str:
+    if alert.metric == "loss":
+        return f"perda {alert.value:.1f}% > limite {alert.limit:.1f}%"
+    label = {"jitter": "jitter", "latency": "latência média"}.get(alert.metric, alert.metric)
+    return f"{label} {_ms(alert.value)} > limite {_ms(alert.limit)}"
 
 
 def _route_lines(route: RouteResult) -> list[str]:
