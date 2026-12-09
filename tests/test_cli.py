@@ -204,8 +204,8 @@ def test_watch_json_lines_with_round_and_timestamp():
     )
 
     lines = output.splitlines()
-    assert len(lines) == 2
-    docs = [json.loads(line) for line in lines]
+    assert len(lines) == 3  # 2 rodadas + resumo
+    docs = [json.loads(line) for line in lines[:2]]
     assert [d["round"] for d in docs] == [1, 2]
     assert docs[1]["timestamp"] == "2026-12-07T14:00:05+00:00"
     for doc in docs:
@@ -374,3 +374,60 @@ def test_watch_json_lines_include_alerts_with_thresholds():
     first = json.loads(output.splitlines()[0])
     assert first["round"] == 1
     assert first["alerts"] == [{"metric": "latency", "value": 40.0, "limit": 35.0}]
+
+
+# --- resumo do watch --------------------------------------------------------------------
+
+
+def test_watch_text_ends_with_summary_block():
+    fake = SequenceDiagnose([make_report(), make_report(received=2)])
+
+    _, text = run_watch(
+        ["check", "example.com", "--watch", "1", "--rounds", "2"], fake, FakeClock()
+    )
+
+    summary = text.split("=== resumo · 2 rodadas ===\n", 1)[1]
+    assert "rodadas: 2 (0 com falha, 0 com alerta)" in summary
+    assert "pacotes: 8 enviados, 6 recebidos, perda 25.0%" in summary
+    assert text.index("=== rodada 2/2") < text.index("=== resumo")
+
+
+def test_watch_json_last_line_is_summary():
+    fake = SequenceDiagnose([make_report(), degraded_report()])
+    argv = ["check", "example.com", "--watch", "1", "--rounds", "2", "--format", "json"]
+
+    code, output = run_watch([*argv, "--max-loss", "10"], fake, FakeClock())
+
+    last = json.loads(output.splitlines()[-1])
+    assert code == 3
+    assert list(last) == ["summary"]
+    assert last["summary"]["rounds"] == 2
+    assert last["summary"]["alert_rounds"] == 1
+    assert last["summary"]["transmitted"] == 8
+    assert last["summary"]["received"] == 7
+    assert last["summary"]["loss_percent"] == 12.5
+
+
+def test_watch_summary_after_ctrl_c_counts_completed_rounds():
+    fake, clock = FakeDiagnose(make_report()), FakeClock(interrupt_after_sleeps=1)
+
+    code, text = run_watch(["check", "example.com", "--watch", "1"], fake, clock)
+
+    assert code == 0
+    assert "=== resumo · 2 rodadas ===" in text
+
+
+def test_watch_interrupted_before_first_round_prints_no_summary():
+    def interrupted(target, **kwargs):
+        raise KeyboardInterrupt
+
+    code, text = run_watch(["check", "example.com", "--watch", "1"], interrupted, FakeClock())
+
+    assert code == 0
+    assert "resumo" not in text
+
+
+def test_single_run_has_no_summary():
+    _, text = run_watch(["check", "example.com"], FakeDiagnose(make_report()), FakeClock())
+
+    assert "resumo" not in text
