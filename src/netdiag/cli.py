@@ -11,8 +11,15 @@ from datetime import datetime
 from typing import TextIO
 
 from netdiag import __version__, core
+from netdiag.metrics import summarize_rounds
 from netdiag.models import Alert, Report, Thresholds
-from netdiag.report import render_json, render_text, report_dict
+from netdiag.report import (
+    render_json,
+    render_summary_json,
+    render_summary_text,
+    render_text,
+    report_dict,
+)
 from netdiag.thresholds import evaluate_thresholds
 
 EXIT_OK = 0
@@ -178,8 +185,13 @@ def _watch(
     sleep: Callable[[float], None],
     now: Callable[[], datetime],
 ) -> int:
-    """Repete o diagnóstico; vale o pior código entre as rodadas concluídas (1 > 3 > 0)."""
+    """Repete o diagnóstico e imprime o resumo no fim (também após Ctrl+C).
+
+    O código de saída é o pior entre as rodadas concluídas (1 > 3 > 0).
+    """
     codes: list[int] = []
+    reports: list[Report] = []
+    round_alerts: list[tuple[Alert, ...] | None] = []
     current = 0
     try:
         while args.rounds is None or current < args.rounds:
@@ -188,6 +200,8 @@ def _watch(
             report = run_once()
             alerts = alerts_for(report)
             codes.append(_exit_code(report, alerts))
+            reports.append(report)
+            round_alerts.append(alerts)
             if args.format == "json":
                 line = {"round": current, "timestamp": timestamp, **report_dict(report, alerts)}
                 out.write(json.dumps(line, ensure_ascii=False) + "\n")
@@ -201,6 +215,13 @@ def _watch(
                 sleep(args.watch)
     except KeyboardInterrupt:
         pass
+    if reports:
+        summary = summarize_rounds(reports, round_alerts)
+        if args.format == "json":
+            out.write(render_summary_json(summary))
+        else:
+            out.write("\n" + render_summary_text(summary))
+        out.flush()
     return _worst(codes)
 
 
