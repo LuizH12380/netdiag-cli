@@ -8,7 +8,9 @@ from netdiag.report import render_summary_json, render_summary_text
 
 
 def round_report(stats):
-    return Report("example.com", DnsResult("example.com", ("192.0.2.10",)), PingResult("icmp", stats))
+    return Report(
+        "example.com", DnsResult("example.com", ("192.0.2.10",)), PingResult("icmp", stats)
+    )
 
 
 DNS_FAILED = Report(
