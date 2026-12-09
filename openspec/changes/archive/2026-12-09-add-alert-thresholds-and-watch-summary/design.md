@@ -4,7 +4,7 @@
 
 Ver proposal.md, ADR 0001 (núcleo puro + adaptadores injetáveis) e ADR 0002 (jitter). As
 decisões sobre o código de saída de alerta e a agregação do resumo estão no
-[ADR 0003](../../../docs/adr/0003-limiares-e-resumo-do-watch.md).
+[ADR 0003](../../../../docs/adr/0003-limiares-e-resumo-do-watch.md).
 
 ## Goals / Non-Goals
 
