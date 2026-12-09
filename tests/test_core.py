@@ -242,3 +242,22 @@ def test_icmp_ping_reports_jitter_from_reply_lines(fixture_text):
 
     assert result.method == "icmp"
     assert result.stats.jitter_ms == pytest.approx(2.1)
+
+
+def test_core_exposes_thresholds_and_watch_summary_api():
+    from netdiag import core
+
+    for name in ("Alert", "Thresholds", "WatchSummary", "evaluate_thresholds", "summarize_rounds"):
+        assert name in core.__all__
+        assert hasattr(core, name)
+
+    report = core.diagnose(
+        "192.0.2.10",
+        which=lambda name: None,
+        connector=lambda host, port, timeout: 12.5,
+        count=2,
+    )
+    assert core.evaluate_thresholds(report, core.Thresholds(max_latency_ms=10)) == (
+        core.Alert("latency", 12.5, 10),
+    )
+    assert core.summarize_rounds([report, report]).transmitted == 4
