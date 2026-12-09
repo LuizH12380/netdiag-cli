@@ -141,3 +141,31 @@ class Report:
             "route": self.route.to_dict() if self.route else None,
         }
         return data
+
+
+@dataclass(frozen=True)
+class Thresholds:
+    """Limiares de alerta; ``None`` desliga o limiar correspondente."""
+
+    max_loss_percent: float | None = None
+    max_jitter_ms: float | None = None
+    max_latency_ms: float | None = None
+
+    @property
+    def enabled(self) -> bool:
+        return any(
+            limit is not None
+            for limit in (self.max_loss_percent, self.max_jitter_ms, self.max_latency_ms)
+        )
+
+
+@dataclass(frozen=True)
+class Alert:
+    """Métrica acima do limiar. ``metric`` é ``"loss"``, ``"jitter"`` ou ``"latency"``."""
+
+    metric: str
+    value: float
+    limit: float
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"metric": self.metric, "value": self.value, "limit": self.limit}
