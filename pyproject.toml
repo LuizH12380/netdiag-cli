@@ -1,6 +1,6 @@
 [project]
 name = "netdiag-cli"
-version = "0.2.0"
+version = "0.3.0"
 description = "CLI e biblioteca Python para diagnóstico de rede: DNS, latência/perda e rota."
 readme = "README.md"
 license = "MIT"
