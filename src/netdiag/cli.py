@@ -11,11 +11,13 @@ from datetime import datetime
 from typing import TextIO
 
 from netdiag import __version__, core
-from netdiag.models import Report
-from netdiag.report import render_json, render_text
+from netdiag.models import Alert, Report, Thresholds
+from netdiag.report import render_json, render_text, report_dict
+from netdiag.thresholds import evaluate_thresholds
 
 EXIT_OK = 0
 EXIT_TARGET_FAILED = 1
+EXIT_ALERT = 3
 
 
 def _positive_int(value: str) -> int:
@@ -29,6 +31,20 @@ def _positive_float(value: str) -> float:
     number = float(value)
     if number <= 0:
         raise argparse.ArgumentTypeError("deve ser > 0")
+    return number
+
+
+def _non_negative_float(value: str) -> float:
+    number = float(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("deve ser >= 0")
+    return number
+
+
+def _percent(value: str) -> float:
+    number = float(value)
+    if not 0 <= number <= 100:
+        raise argparse.ArgumentTypeError("deve estar entre 0 e 100")
     return number
 
 
@@ -83,7 +99,28 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="N",
         help="com --watch, para depois de N rodadas (padrão: sem limite)",
     )
+    alerts = check.add_argument_group(
+        "limiares de alerta", "alvo alcançável com métrica acima do limiar termina com código 3"
+    )
+    alerts.add_argument(
+        "--max-loss", type=_percent, metavar="PCT", help="perda máxima aceita, em %% (0-100)"
+    )
+    alerts.add_argument(
+        "--max-jitter", type=_non_negative_float, metavar="MS", help="jitter máximo aceito, em ms"
+    )
+    alerts.add_argument(
+        "--max-latency",
+        type=_non_negative_float,
+        metavar="MS",
+        help="latência média (RTT avg) máxima aceita, em ms",
+    )
     return parser
+
+
+def _exit_code(report: Report, alerts: Sequence[Alert] | None) -> int:
+    if not report.ok:
+        return EXIT_TARGET_FAILED
+    return EXIT_ALERT if alerts else EXIT_OK
 
 
 def _local_now() -> datetime:
@@ -98,7 +135,7 @@ def main(
     sleep: Callable[[float], None] = time.sleep,
     now: Callable[[], datetime] = _local_now,
 ) -> int:
-    """Ponto de entrada. Devolve o código de saída (0 = alvo OK, 1 = falha, 2 = uso).
+    """Ponto de entrada. Devolve o código de saída (0 OK, 1 falha, 2 uso, 3 alerta).
 
     ``sleep`` e ``now`` são injetáveis para testar o modo ``--watch`` sem esperar.
     """
@@ -107,6 +144,10 @@ def main(
     if args.rounds is not None and args.watch is None:
         parser.error("--rounds exige --watch")
     out = stdout or sys.stdout
+    thresholds = Thresholds(args.max_loss, args.max_jitter, args.max_latency)
+
+    def alerts_for(report: Report) -> tuple[Alert, ...] | None:
+        return evaluate_thresholds(report, thresholds) if thresholds.enabled else None
 
     def run_once() -> Report:
         return diagnose(
@@ -121,43 +162,52 @@ def main(
 
     if args.watch is None:
         report = run_once()
+        alerts = alerts_for(report)
         render = render_json if args.format == "json" else render_text
-        out.write(render(report))
-        return EXIT_OK if report.ok else EXIT_TARGET_FAILED
+        out.write(render(report, alerts))
+        return _exit_code(report, alerts)
 
-    return _watch(args, run_once, out, sleep, now)
+    return _watch(args, run_once, alerts_for, out, sleep, now)
 
 
 def _watch(
     args: argparse.Namespace,
     run_once: Callable[[], Report],
+    alerts_for: Callable[[Report], tuple[Alert, ...] | None],
     out: TextIO,
     sleep: Callable[[float], None],
     now: Callable[[], datetime],
 ) -> int:
-    """Repete o diagnóstico; o código de saída é 1 se qualquer rodada concluída falhou."""
-    all_ok = True
+    """Repete o diagnóstico; vale o pior código entre as rodadas concluídas (1 > 3 > 0)."""
+    codes: list[int] = []
     current = 0
     try:
         while args.rounds is None or current < args.rounds:
             current += 1
             timestamp = now().isoformat(timespec="seconds")
             report = run_once()
-            all_ok = all_ok and report.ok
+            alerts = alerts_for(report)
+            codes.append(_exit_code(report, alerts))
             if args.format == "json":
-                line = {"round": current, "timestamp": timestamp, **report.to_dict()}
+                line = {"round": current, "timestamp": timestamp, **report_dict(report, alerts)}
                 out.write(json.dumps(line, ensure_ascii=False) + "\n")
             else:
                 total = f"/{args.rounds}" if args.rounds is not None else ""
                 prefix = "\n" if current > 1 else ""
                 out.write(f"{prefix}=== rodada {current}{total} · {timestamp} ===\n")
-                out.write(render_text(report))
+                out.write(render_text(report, alerts))
             out.flush()
             if args.rounds is None or current < args.rounds:
                 sleep(args.watch)
     except KeyboardInterrupt:
         pass
-    return EXIT_OK if all_ok else EXIT_TARGET_FAILED
+    return _worst(codes)
+
+
+def _worst(codes: Sequence[int]) -> int:
+    if EXIT_TARGET_FAILED in codes:
+        return EXIT_TARGET_FAILED
+    return EXIT_ALERT if EXIT_ALERT in codes else EXIT_OK
 
 
 if __name__ == "__main__":  # pragma: no cover
