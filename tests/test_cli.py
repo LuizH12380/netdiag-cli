@@ -364,9 +364,9 @@ def test_watch_failure_beats_alert():
 
 
 def test_watch_json_lines_include_alerts_with_thresholds():
+    argv = ["check", "example.com", "--watch", "1", "--rounds", "1", "--format", "json"]
     _, output = run_watch(
-        ["check", "example.com", "--watch", "1", "--rounds", "1", "--format", "json"]
-        + ["--max-latency", "35"],
+        [*argv, "--max-latency", "35"],
         FakeDiagnose(degraded_report()),
         FakeClock(),
     )
