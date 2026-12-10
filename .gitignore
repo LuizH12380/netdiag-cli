@@ -18,4 +18,3 @@ htmlcov/
 # Segredos
 .env
 .env.*
-.claude/settings.local.json
